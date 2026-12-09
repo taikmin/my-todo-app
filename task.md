@@ -1,4 +1,25 @@
-# Task — Session S004
+# Task — Session S006
+
+**날짜**: 2026-12-09
+**목표**: 음성(무전기 방식)으로 할일 추가 기능
+**상태**: 코드 완료 · 배포 대기 (사용자 승인 후 push)
+
+## Phase 3.7: 음성 할일 추가 (S006)
+- [x] 음성 인식 컴포넌트 (`src/voice_component/index.html`, Web Speech API ko-KR, 자동 시작 + 버튼 대체)
+- [x] Claude CLI 실행/설치 모듈 (`src/claude_cli.py`)
+- [x] 음성 정리 모듈 (`src/voice_parser.py`) — Claude 정리 + 규칙 기반 대체
+- [x] 음성 화면 (`src/voice_page.py`) + `app.py`에 `?voice=1` 분기 + 메인 화면 "말로 할일 추가하기" 버튼
+- [x] pytest 작성·통과 (`tests/test_voice_parser.py`, `tests/test_claude_cli.py` — 26개)
+- [x] PC 브라우저에서 동작 확인 (마이크 대신 인식 결과 주입 → Claude 정리 → Supabase 저장 확인, 테스트 항목 삭제함)
+- [ ] `claude setup-token` 토큰을 Streamlit Cloud secrets `CLAUDE_CODE_OAUTH_TOKEN`에 등록 (사용자)
+- [ ] Streamlit Cloud 배포 (사용자 승인 후 push)
+- [ ] 클라우드에서 Claude CLI 자동 설치·인증 동작 확인 (실패해도 규칙 기반으로 저장됨)
+- [ ] 폰 홈 화면에 `앱주소/?voice=1` 바로가기 추가 + 측면 버튼 연결 (사용자)
+- [ ] **GATE**: 폰에서 말하기 → 할일 저장 확인
+
+---
+
+# (이전) Task — Session S004
 
 **날짜**: 2026-07-31
 **목표**: 모바일에서 긴 제목 편집 불가 버그 수정
