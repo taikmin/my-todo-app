@@ -7,6 +7,7 @@ from datetime import date
 
 import streamlit as st
 import todo_manager as tm
+import voice_page as voice
 
 PRIORITY_EMOJI = {"높음": "🔴", "보통": "🟡", "낮음": "🟢"}
 
@@ -89,7 +90,18 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
+voice.warm_up()  # (Streamlit Cloud) Claude CLI를 미리 받아 두기 — 백그라운드, 한 번만
+
+# --- 음성 전용 화면 (?voice=1) : 열리면 바로 듣고 → 정리 → 저장 → 끝 ---
+if st.query_params.get("voice") in ("1", "true", "yes"):
+    voice.render_voice_page()
+    st.stop()
+
 st.title("✅ 나의 할일 프로그램")
+if st.button("🎙️ 말로 할일 추가하기", key="voice_entry", use_container_width=True):
+    st.session_state.pop("voice_saved", None)
+    st.query_params["voice"] = "1"
+    st.rerun()
 
 # --- 할일 추가 ---
 with st.form("add_form", clear_on_submit=True):
