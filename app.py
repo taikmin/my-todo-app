@@ -8,6 +8,15 @@ from datetime import date
 import streamlit as st
 import todo_manager as tm
 import voice_page as voice
+import importlib
+
+# Streamlit Cloud는 git 업데이트 때 app.py만 다시 실행하고 src/ 모듈은 예전 것을 메모리에 남길 수 있음 → 새 함수가 없으면 다시 읽기
+if not hasattr(voice, "render_tidy_page"):
+    import retidy
+    import voice_parser
+    importlib.reload(voice_parser)
+    importlib.reload(retidy)
+    voice = importlib.reload(voice)
 
 PRIORITY_EMOJI = {"높음": "🔴", "보통": "🟡", "낮음": "🟢"}
 
