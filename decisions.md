@@ -62,4 +62,24 @@
 
 ---
 
+## DEC-04: 폰 전용 음성 앱 — 원문 먼저 저장, 정리는 Streamlit의 Claude CLI
+
+**날짜**: 2026-12-10 | **세션**: S007
+
+### Context
+- 갤럭시 측면 버튼으로 바로 듣기 시작하는 앱이 필요 (Chrome 페이지는 자동 녹음 시작이 불안정)
+- Claude 정리는 API 키 없이 기존 구독 토큰(CLI)으로, 폰에는 토큰을 두지 않기
+
+### Decision
+- 네이티브 APK(Java, 라이브러리 없음) + 폰 내장 SpeechRecognizer
+- 말한 원문을 `(정리 안 됨)` 제목으로 Supabase에 **먼저 저장** → 할일이 절대 사라지지 않음
+- 정리는 APK가 WebView로 Streamlit `?tidy=1`을 열어 서버의 Claude CLI가 처리. 실패 시 메인 화면을 열 때 재시도
+
+### Alternatives Considered
+- A) APK에서 Claude API 직접 호출 — API 키 필요, 토큰이 폰에 남음 → 기각
+- B) 정리가 끝날 때까지 저장을 미룸 — 인터넷·Streamlit이 안 되면 할일을 잃음 → 기각
+- C) Kotlin/Compose — 빌드 도구·용량 부담, 이 정도 화면엔 과함 → 기각
+
+---
+
 ## (새 결정 시 여기에 추가)

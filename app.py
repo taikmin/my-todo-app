@@ -97,6 +97,11 @@ if st.query_params.get("voice") in ("1", "true", "yes"):
     voice.render_voice_page()
     st.stop()
 
+# --- 폰 음성 앱(APK)이 화면 뒤에서 여는 정리 주소 (?tidy=1) ---
+if st.query_params.get("tidy") in ("1", "true", "yes"):
+    voice.render_tidy_page()
+    st.stop()
+
 st.title("✅ 나의 할일 프로그램")
 if st.button("🎙️ 말로 할일 추가하기", key="voice_entry", use_container_width=True):
     st.session_state.pop("voice_saved", None)
@@ -141,6 +146,7 @@ with col_f2:
         st.rerun()
 
 # --- 할일 목록 ---
+voice.retidy_pending()  # 폰 음성 앱이 원문으로 저장한 할일이 있으면 Claude로 정리
 todos = tm.get_all()
 
 if filter_status == "미완료":

@@ -13,6 +13,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 import claude_cli
+import retidy
 import todo_manager as tm
 import voice_parser
 
@@ -93,3 +94,29 @@ def render_voice_page():
         st.session_state.pop("voice_saved", None)
         st.query_params.clear()
         st.rerun()
+
+
+# ---------------------------------------------------------------- 폰 음성 앱(APK) 원문 정리
+
+def retidy_pending() -> tuple[int, int]:
+    """폰 앱이 `(정리 안 됨) 원문`으로 저장한 할일을 Claude로 정리한다.
+
+    한 세션에서 같은 항목은 한 번만 시도 (Claude가 안 될 때 화면을 누를 때마다 기다리지 않게).
+    """
+    tried = st.session_state.setdefault("retidy_tried", set())
+    pending = [t for t in tm.get_all() if retidy.is_raw(t) and t.get("id") not in tried]
+    if not pending:
+        return 0, 0
+    with st.spinner("폰에서 말한 할일을 정리하는 중…"):
+        return retidy.tidy_all(pending, _ask_claude, tm.update, skip_ids=tried)
+
+
+def render_tidy_page():
+    """`?tidy=1` — 폰 음성 앱이 화면 뒤에서 여는 주소. 정리 후 끝 표시(TIDY_DONE)를 남긴다."""
+    _hide_chrome()
+    try:
+        done, failed = retidy_pending()
+    except Exception:  # Supabase 연결 오류 등 — 폰 앱은 원문을 이미 저장했으므로 끝만 알림
+        done, failed = 0, -1
+    st.markdown(f"정리 {done}개" + (f" · 실패 {failed}개" if failed else ""))
+    st.caption(f"TIDY_DONE {done} {failed}")

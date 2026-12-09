@@ -1,0 +1,60 @@
+plugins {
+    id 'com.android.application'
+}
+
+def secrets = new Properties()
+def secretsFile = rootProject.file('secrets.properties')
+if (secretsFile.exists()) {
+    secretsFile.withInputStream { secrets.load(it) }
+}
+def secret = { String name -> (secrets.getProperty(name) ?: '').trim() }
+def quoted = { String name -> '"' + secret(name).replace('\\', '\\\\').replace('"', '\\"') + '"' }
+
+android {
+    namespace 'com.taikmin.voicetodo'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.taikmin.voicetodo'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+        buildConfigField 'String', 'SUPABASE_URL', quoted('SUPABASE_URL')
+        buildConfigField 'String', 'SUPABASE_KEY', quoted('SUPABASE_KEY')
+        buildConfigField 'String', 'STREAMLIT_URL', quoted('STREAMLIT_URL')
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        release {
+            if (secret('KEYSTORE_FILE')) {
+                storeFile rootProject.file(secret('KEYSTORE_FILE'))
+                storePassword secret('KEYSTORE_PASSWORD')
+                keyAlias secret('KEY_ALIAS')
+                keyPassword secret('KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (secret('KEYSTORE_FILE')) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}
