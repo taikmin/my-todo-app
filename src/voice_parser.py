@@ -1,11 +1,13 @@
 """말한 내용(음성 인식 결과)을 할일 하나로 정리한다.
 
-1순위: Claude CLI (`claude -p`)에게 제목·우선순위·마감일을 JSON으로 뽑게 한다.
+1순위: Claude CLI (`claude -p`)에게 제목·우선순위를 JSON으로 뽑게 한다.
 2순위: CLI가 없거나 실패하면 규칙 기반 간이 정리로 대체한다. (할일은 반드시 저장되게)
 
 규칙
 - 여러 가지를 말해도 할일 **하나**로 합친다.
-- 우선순위 기본값 "보통", 마감일 기본값 오늘 + 7일.
+- 우선순위 기본값 "보통".
+- 말한 날짜·시간은 마감일이 아니라 **할일 내용(제목)** 에 넣는다. (사용자는 마감일을 말하지 않음)
+- 마감일은 항상 말한 날 + 7일로 자동 설정한다.
 """
 from __future__ import annotations
 
@@ -38,20 +40,21 @@ def build_prompt(speech: str, today: date) -> str:
    우선순위 표현(급해, 천천히 등)은 title에서 뺀다.
 2. 회의비: 식사(아침·점심·저녁·식사·밥), 회의, 미팅, 모임, 회식, 커피·차 약속처럼 사람을 만나 먹거나
    회의하는 내용이면 title 맨 앞에 "회의비"를 붙인다. (예: "회의비 12/10(목) 12:00 김민수, 박지영 점심 식사")
-3. 날짜·시간: 말한 내용에 날짜나 시간의 힌트(오늘, 내일, 모레, 금요일, 다음 주, 12월 20일, 점심, 저녁 7시,
+3. 날짜·시간 (가장 중요): 사용자가 말하는 날짜·시간은 마감일이 아니라 일정의 일부다. 반드시 title 안에 넣는다.
+   말한 내용에 날짜나 시간의 힌트(오늘, 내일, 모레, 금요일, 다음 주, 12월 20일, 점심, 저녁 7시,
    오후 3시 등)가 있으면 오늘 날짜 기준으로 추정해서 title에 "M/D(요일) HH:MM" 형식으로 쓴다.
    시간 힌트가 없으면 날짜만, 날짜 힌트 없이 시간만 있으면 오늘 날짜로 본다.
    점심은 12:00, 저녁은 18:00처럼 대략적인 힌트도 시간으로 추정해도 된다.
    힌트가 전혀 없으면 title에 날짜·시간을 쓰지 않는다. 절대 지어내지 마라.
+   "까지"처럼 말한 뜻은 살린다 (예: "12/11(금)까지 예산안 제출").
    title 순서: [회의비] [날짜 시간] [사람] [내용]
 4. 사람: 말한 사람 이름은 한 명도 빠뜨리지 말고 말한 그대로 정확히 쓴다. 이름을 고치거나, 줄이거나,
    비슷한 다른 이름으로 바꾸지 마라. 직함(교수님, 팀장님 등)을 말했으면 그대로 붙인다.
 5. priority: "높음", "보통", "낮음" 중 하나. 급하다/중요하다/꼭/당장 → "높음",
    여유 있다/천천히/나중에/시간 나면 → "낮음", 언급이 없으면 "보통".
-6. due_date: 3번에서 추정한 날짜를 YYYY-MM-DD로. 날짜 힌트가 없으면 null.
 
 반드시 아래 형식의 JSON 한 줄만 출력하고 다른 말은 하지 마라.
-{{"title": "...", "priority": "보통", "due_date": null}}
+{{"title": "...", "priority": "보통"}}
 
 사용자가 말한 내용:
 \"\"\"{speech}\"\"\""""
@@ -71,15 +74,6 @@ def _extract_json(text: str) -> Optional[dict]:
     return data if isinstance(data, dict) else None
 
 
-def _valid_date(value) -> Optional[str]:
-    if not value or not isinstance(value, str):
-        return None
-    try:
-        return date.fromisoformat(value.strip()[:10]).isoformat()
-    except ValueError:
-        return None
-
-
 def normalize(data: dict, speech: str, today: date) -> dict:
     """Claude 응답(dict)을 앱에 저장 가능한 형태로 검증·보정한다."""
     title = str(data.get("title") or "").strip()
@@ -94,8 +88,8 @@ def normalize(data: dict, speech: str, today: date) -> dict:
     if priority not in PRIORITIES:
         priority = DEFAULT_PRIORITY
 
-    due = _valid_date(data.get("due_date")) or default_due(today)
-    return {"title": title, "priority": priority, "due_date": due}
+    # 마감일은 응답과 상관없이 항상 오늘 + 7일 (사용자 규칙)
+    return {"title": title, "priority": priority, "due_date": default_due(today)}
 
 
 # ---------------------------------------------------------------- 규칙 기반 대체
@@ -195,7 +189,7 @@ def rule_based(speech: str, today: date) -> dict:
     return {
         "title": " ".join(parts)[:MAX_TITLE_LEN],
         "priority": _rule_priority(speech),
-        "due_date": d.isoformat() if d else default_due(today),
+        "due_date": default_due(today),  # 말한 날짜는 제목에만, 마감은 항상 +7일
     }
 
 
