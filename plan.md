@@ -40,10 +40,10 @@
 휴대폰에서 버튼 하나 누르고 무전기처럼 말하면, 정리해서 할일 하나로 저장.
 기존 타이핑 입력은 그대로 둔다.
 
-- **진입**: `앱주소/?voice=1` — 열리자마자 녹음 시작 (자동 시작이 막히면 큰 마이크 버튼 한 번 탭)
+- **진입**: `앱주소/?voice=1` — **무전기 방식**: 큰 마이크 버튼을 누르고 있는 동안만 녹음, 손을 떼면 정리·저장
   - 홈 화면에 이 주소로 바로가기를 하나 더 만들고, 갤럭시 측면 버튼 두 번 누르기로 연결 (사용자 설정)
 - **음성→글자**: Chrome Web Speech API (`ko-KR`, 무료). 직접 만든 Streamlit 컴포넌트(`src/voice_component/index.html`)
-  - 말이 5초 끊기면 자동 종료 (S006 사용자 요청으로 2.5초→5초), 그 전까지 끊겼다 이어 말해도 이어 붙임
+  - 누르고 있는 동안은 말이 끊겨도 인식기를 다시 켜서 이어 붙임 (S006: 자동 시작+침묵 종료 방식에서 변경)
 - **정리**: Claude CLI(`claude -p`, API 키 아님)로 제목·우선순위·마감일 JSON 추출 (`src/voice_parser.py`)
   - Streamlit Cloud에는 CLI가 없으므로 처음 한 번 공식 설치 스크립트로 설치 (`src/claude_cli.py`)
   - 인증: `claude setup-token`으로 만든 토큰을 Streamlit secrets `CLAUDE_CODE_OAUTH_TOKEN`에

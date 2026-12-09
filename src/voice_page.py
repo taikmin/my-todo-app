@@ -1,6 +1,7 @@
 """음성 전용 화면 (`?voice=1`).
 
-열리면 바로 듣기 시작 → 말이 끝나면 Claude CLI로 정리 → 저장 버튼 없이 즉시 저장 → 확인 메시지 후 끝.
+무전기 방식: 마이크 버튼을 누르고 있는 동안 듣고, 손을 떼면 Claude CLI로 정리 →
+저장 버튼 없이 즉시 저장 → 확인 메시지 후 끝.
 """
 from __future__ import annotations
 
@@ -76,7 +77,7 @@ def render_voice_page():
     if saved:
         _show_saved(saved)
     else:
-        result = _voice_input(auto_start=True, lang="ko-KR", key="voice_input", default=None)
+        result = _voice_input(lang="ko-KR", key="voice_input", default=None)
         if result and result.get("text") and result.get("id") != st.session_state.get("voice_done_id"):
             # 같은 결과를 두 번 저장하지 않도록 먼저 표시
             st.session_state["voice_done_id"] = result["id"]

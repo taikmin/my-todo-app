@@ -5,19 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   html, body { margin: 0; padding: 0; background: transparent;
-    font-family: "Source Sans Pro", -apple-system, "Malgun Gothic", sans-serif; }
+    font-family: "Source Sans Pro", -apple-system, "Malgun Gothic", sans-serif;
+    /* 길게 누를 때 글자 선택·복사 메뉴가 뜨지 않도록 */
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .wrap { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 8px 4px 16px; }
   #mic {
-    width: 170px; height: 170px; border-radius: 50%; border: none; cursor: pointer;
-    background: #ff4b4b; color: #fff; font-size: 64px; line-height: 1;
+    width: 190px; height: 190px; border-radius: 50%; border: none; cursor: pointer;
+    background: #ff4b4b; color: #fff; font-size: 70px; line-height: 1;
     box-shadow: 0 6px 18px rgba(255, 75, 75, .35);
-    -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: none;            /* 누르고 있는 동안 스크롤·확대 방지 */
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    transition: transform .08s ease;
   }
-  #mic.listening { animation: pulse 1.2s ease-in-out infinite; background: #e8343a; }
+  #mic.listening { animation: pulse 1.2s ease-in-out infinite; background: #e8343a; transform: scale(.94); }
   #mic.busy { background: #9aa0a6; box-shadow: none; cursor: default; }
   @keyframes pulse {
     0%, 100% { box-shadow: 0 0 0 0 rgba(255, 75, 75, .55); }
-    50% { box-shadow: 0 0 0 22px rgba(255, 75, 75, 0); }
+    50% { box-shadow: 0 0 0 24px rgba(255, 75, 75, 0); }
   }
   #status { font-size: 1.15rem; font-weight: 600; color: #31333f; text-align: center; }
   #text {
@@ -33,8 +38,8 @@
 </head>
 <body>
 <div class="wrap">
-  <button id="mic" type="button" aria-label="말하기">🎙️</button>
-  <div id="status">준비 중…</div>
+  <button id="mic" type="button" aria-label="누르고 있는 동안 말하기">🎙️</button>
+  <div id="status">버튼을 누른 채로 말하세요</div>
   <div id="text"></div>
 </div>
 
@@ -46,21 +51,21 @@ function send(type, data) {
 function setHeight() { send("streamlit:setFrameHeight", { height: document.body.scrollHeight + 4 }); }
 function setValue(v) { send("streamlit:setComponentValue", { value: v, dataType: "json" }); }
 
-const SILENCE_MS = 5000;   // 말이 이만큼 끊기면 끝난 것으로 본다
+// ---- 무전기 방식: 버튼을 누르고 있는 동안만 듣고, 손을 떼면 정리·저장 ----
+const RELEASE_WAIT_MS = 1500;   // 손 뗀 뒤 마지막 인식 결과를 기다리는 최대 시간
 const micBtn = document.getElementById("mic");
 const statusEl = document.getElementById("status");
 const textEl = document.getElementById("text");
 
-let args = { auto_start: true, lang: "ko-KR" };
-let started = false;      // 첫 render 때 한 번만 자동 시작
+let args = { lang: "ko-KR" };
 let rec = null;
-let listening = false;
-let finished = false;     // 결과 전송 완료 (다시 시작 안 함)
-let userStopped = false;
+let holding = false;      // 지금 버튼을 누르고 있는가
+let running = false;      // 음성 인식이 켜져 있는가
+let finished = false;     // 결과 전송 완료 (더 이상 녹음 안 함)
+let denied = false;
 let finalText = "";
 let interimText = "";
-let lastSpeechAt = 0;
-let silenceTimer = null;
+let releaseTimer = null;
 
 function setStatus(msg) { statusEl.textContent = msg; setHeight(); }
 function render() {
@@ -75,13 +80,12 @@ function render() {
 }
 
 function finish() {
-  if (finished) return;
-  clearTimeout(silenceTimer);
-  const text = (finalText + " " + interimText).replace(/\s+/g, " ").trim();
-  listening = false;
+  if (finished || holding) return;
+  clearTimeout(releaseTimer);
   micBtn.classList.remove("listening");
+  const text = (finalText + " " + interimText).replace(/\s+/g, " ").trim();
   if (!text) {
-    setStatus("말씀이 들리지 않았어요. 마이크를 눌러 다시 말해 주세요.");
+    if (!denied) setStatus("말씀이 들리지 않았어요. 버튼을 누른 채로 말해 주세요.");
     return;
   }
   finished = true;
@@ -91,19 +95,12 @@ function finish() {
   setValue({ text: text, id: Date.now() + "-" + Math.random().toString(36).slice(2, 8) });
 }
 
-function armSilenceTimer() {
-  clearTimeout(silenceTimer);
-  silenceTimer = setTimeout(() => {
-    if (listening && (finalText || interimText)) { userStopped = true; finish(); }
-  }, SILENCE_MS);
-}
-
 function createRecognizer() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) return null;
   const r = new SR();
   r.lang = args.lang || "ko-KR";
-  r.continuous = false;        // 안드로이드 크롬의 continuous 중복 버그 회피 → 끊기면 자동 재시작으로 이어 받기
+  r.continuous = false;        // 안드로이드 크롬의 continuous 중복 버그 회피 → 누르고 있는 동안 끊기면 자동 재시작
   r.interimResults = true;
   r.maxAlternatives = 1;
 
@@ -114,82 +111,81 @@ function createRecognizer() {
       if (ev.results[i].isFinal) finalText = (finalText + " " + t).trim();
       else interimText += t;
     }
-    lastSpeechAt = Date.now();
     render();
-    armSilenceTimer();
   };
   r.onerror = (ev) => {
     if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
-      listening = false; micBtn.classList.remove("listening");
-      setStatus(!userGesture
-        ? "마이크를 눌러 말해 주세요."
-        : "마이크 권한이 필요해요. 주소창 왼쪽 아이콘에서 마이크를 허용해 주세요.");
-      autoBlocked = true;
+      denied = true;
+      holding = false;
+      micBtn.classList.remove("listening");
+      setStatus("마이크 권한이 필요해요. 주소창 왼쪽 아이콘에서 마이크를 허용해 주세요.");
     }
     // no-speech, aborted, network 등은 onend에서 처리
   };
   r.onend = () => {
+    running = false;
     if (finished) return;
-    if (autoBlocked) { autoBlocked = false; return; }
-    if (!listening) return;
-    if (!userStopped) {
-      // 말이 잠깐 끊겨 인식이 끝나도, 침묵 시간 전이면 다시 켜서 이어 붙인다
-      const heard = !!(finalText || interimText);
-      const quiet = Date.now() - (lastSpeechAt || startedAt);
-      const limit = heard ? SILENCE_MS : 10000;   // 아직 아무 말도 없으면 10초까지 기다림
-      if (quiet < limit) { try { r.start(); return; } catch (e) {} }
+    if (holding) {
+      // 아직 누르고 있으면 말이 잠깐 끊긴 것 → 다시 켜서 이어 듣기
+      try { r.start(); running = true; return; } catch (e) {}
     }
     finish();
   };
   return r;
 }
 
-let autoBlocked = false;
-let userGesture = false;
-let startedAt = 0;
-
-function startListening(fromUser) {
-  if (finished || listening) return;
-  userGesture = !!fromUser;
+function press(ev) {
+  if (ev) ev.preventDefault();
+  if (finished || holding) return;
   if (!rec) rec = createRecognizer();
   if (!rec) {
     setStatus("이 브라우저는 음성 인식을 지원하지 않아요. 크롬에서 열어 주세요.");
     micBtn.classList.add("busy");
     return;
   }
-  userStopped = false;
-  startedAt = Date.now();
-  lastSpeechAt = 0;
-  try {
-    rec.start();
-    listening = true;
-    micBtn.classList.add("listening");
-    setStatus("듣고 있어요… 말씀하세요");
-  } catch (e) {
-    setStatus("마이크를 눌러 말해 주세요.");
+  // 손가락이 버튼 밖으로 미끄러져도 떼기 전까지 계속 녹음
+  if (ev && ev.pointerId !== undefined && micBtn.setPointerCapture) {
+    try { micBtn.setPointerCapture(ev.pointerId); } catch (e) {}
+  }
+  clearTimeout(releaseTimer);
+  holding = true;
+  denied = false;
+  micBtn.classList.add("listening");
+  setStatus("듣고 있어요… 다 말하면 손을 떼세요");
+  if (!running) {
+    try { rec.start(); running = true; } catch (e) { /* 이미 켜져 있음 */ }
   }
 }
 
-micBtn.addEventListener("click", () => {
+function release(ev) {
+  if (ev) ev.preventDefault();
+  if (!holding) return;
+  holding = false;
+  micBtn.classList.remove("listening");
   if (finished) return;
-  if (listening) { userStopped = true; try { rec.stop(); } catch (e) { finish(); } return; }
-  startListening(true);
-});
+  setStatus("마무리하는 중…");
+  // 인식기를 멈추면 마지막 결과가 들어온 뒤 onend → finish
+  try { running ? rec.stop() : finish(); } catch (e) { finish(); }
+  releaseTimer = setTimeout(finish, RELEASE_WAIT_MS);   // onend가 안 오면 강제로 마무리
+}
+
+micBtn.addEventListener("pointerdown", press);
+micBtn.addEventListener("pointerup", release);
+micBtn.addEventListener("pointercancel", release);
+micBtn.addEventListener("contextmenu", (e) => e.preventDefault());   // 길게 누를 때 메뉴 방지
+// 키보드(스페이스/엔터)로도 누르고 있기 가능
+micBtn.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) press(e); });
+micBtn.addEventListener("keyup", (e) => { if (e.key === " " || e.key === "Enter") release(e); });
 
 window.addEventListener("message", (ev) => {
   const d = ev.data;
   if (!d || d.type !== "streamlit:render") return;
   args = Object.assign(args, d.args || {});
-  if (!started) {
-    started = true;
-    if (args.auto_start) startListening(false);
-    else setStatus("마이크를 누르고 말씀하세요");
-  }
   setHeight();
 });
 
 send("streamlit:componentReady", { apiVersion: 1 });
-setStatus("마이크를 누르고 말씀하세요");
+setHeight();
 </script>
 </body>
 </html>
