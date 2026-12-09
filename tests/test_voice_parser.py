@@ -40,7 +40,7 @@ def test_claude_failure_falls_back_to_rules():
         raise RuntimeError("CLI 없음")
     r = vp.tidy("내일 은행 가기", TODAY, ask_claude=boom)
     assert r["by"] == "rule"
-    assert r["title"] == "내일 은행 가기"
+    assert r["title"] == "12/10(목) 내일 은행 가기"
     assert r["due_date"] == "2026-12-10"
 
 
@@ -98,3 +98,44 @@ def test_empty_speech():
 def test_long_title_is_cut():
     r = vp.tidy("가" * 500, TODAY)
     assert len(r["title"]) <= vp.MAX_TITLE_LEN
+
+
+# ---------------------------------------------------------------- S006 정리 규칙 (회의비 / 날짜·시간 / 사람)
+
+def test_prompt_has_user_rules():
+    p = vp.build_prompt("내일 점심 김민수랑 식사", TODAY)
+    assert "회의비" in p
+    assert "M/D(요일) HH:MM" in p
+    assert "이름" in p and "정확히" in p
+
+
+@pytest.mark.parametrize("speech,title,due", [
+    ("내일 점심 김민수 박지영이랑 식사", "회의비 12/10(목) 12:00 내일 점심 김민수 박지영이랑 식사", "2026-12-10"),
+    ("금요일 오후 3시 이영희 교수님 미팅", "회의비 12/11(금) 15:00 금요일 오후 3시 이영희 교수님 미팅", "2026-12-11"),
+    ("저녁 7시 반 회식", "회의비 12/9(수) 19:30 저녁 7시 반 회식", "2026-12-09"),   # 시간만 → 오늘
+    ("12월 20일 회의 자료 준비", "회의비 12/20(일) 12월 20일 회의 자료 준비", "2026-12-20"),
+    ("보고서 쓰기", "보고서 쓰기", "2026-12-16"),                                   # 힌트 없음 → 제목에 날짜 없음, 마감 +7일
+    ("우유 사기 모임 없음", "회의비 우유 사기 모임 없음", "2026-12-16"),
+])
+def test_rule_title_rules(speech, title, due):
+    r = vp.rule_based(speech, TODAY)
+    assert r["title"] == title
+    assert r["due_date"] == due
+
+
+def test_format_when():
+    from datetime import date
+    assert vp.format_when(date(2026, 12, 10), "12:00") == "12/10(목) 12:00"
+    assert vp.format_when(date(2026, 12, 10), None) == "12/10(목)"
+    assert vp.format_when(None, "12:00") == ""
+
+
+def test_claude_title_kept_and_due_default():
+    reply = '{"title": "회의비 김민수, 박지영 점심 식사", "priority": "보통", "due_date": null}'
+    r = vp.tidy("김민수 박지영이랑 점심 먹기", TODAY, ask_claude=lambda p: reply)
+    assert r["title"] == "회의비 김민수, 박지영 점심 식사"
+    assert r["due_date"] == "2026-12-16"   # 날짜 힌트 없음 → 7일 뒤
+
+def test_claude_date_zero_padding_normalized():
+    reply = '{"title": "회의비 12/09(수) 19:30 이상훈 커피", "priority": "보통", "due_date": "2026-12-09"}'
+    assert vp.tidy("오늘 저녁 7시 반 이상훈 커피", TODAY, ask_claude=lambda p: reply)["title"] == "회의비 12/9(수) 19:30 이상훈 커피"

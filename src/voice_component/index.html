@@ -46,7 +46,7 @@ function send(type, data) {
 function setHeight() { send("streamlit:setFrameHeight", { height: document.body.scrollHeight + 4 }); }
 function setValue(v) { send("streamlit:setComponentValue", { value: v, dataType: "json" }); }
 
-const SILENCE_MS = 2500;   // 말이 이만큼 끊기면 끝난 것으로 본다
+const SILENCE_MS = 5000;   // 말이 이만큼 끊기면 끝난 것으로 본다
 const micBtn = document.getElementById("mic");
 const statusEl = document.getElementById("status");
 const textEl = document.getElementById("text");
